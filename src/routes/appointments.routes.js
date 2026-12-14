@@ -95,6 +95,8 @@ router.post('/', (req, res) => {
     assignedDoctorId,
     assignedDoctor,
     appointmentDateTime,
+    serviceName,
+    initialCharge,
     notes
   } = req.body;
 
@@ -122,6 +124,8 @@ router.post('/', (req, res) => {
     assignedDoctorId: matchedDoc ? matchedDoc.id : assignedDoctorId || '',
     assignedDoctor: matchedDoc ? matchedDoc.name : assignedDoctor || 'Dr. Priya Deshmukh',
     appointmentDateTime,
+    serviceName: serviceName || '',
+    initialCharge: Number(initialCharge || 0),
     stepStatus: 'Booked',
     notes: notes || '',
     createdBy: req.user.name,

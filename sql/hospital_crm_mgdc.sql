@@ -10,6 +10,7 @@ CREATE DATABASE IF NOT EXISTS `hospital_crm_mgdc`
 USE `hospital_crm_mgdc`;
 
 DROP TABLE IF EXISTS `email_notification_logs`;
+DROP TABLE IF EXISTS `dialysis_bills`;
 DROP TABLE IF EXISTS `patient_appointments`;
 DROP TABLE IF EXISTS `monthly_reassessment_reviews`;
 DROP TABLE IF EXISTS `post_dialysis_discharge_summaries`;
@@ -18,6 +19,7 @@ DROP TABLE IF EXISTS `pre_dialysis_safety_checklists`;
 DROP TABLE IF EXISTS `initial_nephrology_assessments`;
 DROP TABLE IF EXISTS `patient_registration_intakes`;
 DROP TABLE IF EXISTS `patients`;
+DROP TABLE IF EXISTS `service_master`;
 DROP TABLE IF EXISTS `appointment_source_master`;
 DROP TABLE IF EXISTS `investigation_parameter_master`;
 DROP TABLE IF EXISTS `dialysis_machine_master`;
@@ -120,6 +122,21 @@ CREATE TABLE `appointment_source_master` (
   `mts_updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
+CREATE TABLE `service_master` (
+  `id` VARCHAR(30) NOT NULL PRIMARY KEY,
+  `label` VARCHAR(150) NOT NULL,
+  `value` VARCHAR(150) NOT NULL,
+  `scheme_charge` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `without_scheme_charge` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `gst_percent` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  `description` VARCHAR(255) DEFAULT NULL,
+  `status` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1=Active, 0=Deactive',
+  `created_by` VARCHAR(120) NOT NULL DEFAULT 'Rajesh Kulkarni',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_by` VARCHAR(120) DEFAULT NULL,
+  `mts_updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
 -- ----------------------------------------------------------------------------
 -- 3. Patients Master Directory (Indexed by UHID)
 -- ----------------------------------------------------------------------------
@@ -162,6 +179,8 @@ CREATE TABLE `patient_appointments` (
   `appointment_date_time` DATETIME NOT NULL,
   `step_status` ENUM('Booked', 'Checked-In', 'Intake Completed', 'Pre-Dialysis Ready', 'In Session', 'Assessment Done', 'Session Recorded', 'Completed', 'Cancelled') NOT NULL DEFAULT 'Booked',
   `notes` TEXT DEFAULT NULL,
+  `service_name` VARCHAR(150) DEFAULT NULL,
+  `initial_charge` DECIMAL(10,2) DEFAULT 0.00,
   `status` TINYINT(1) NOT NULL DEFAULT 1 COMMENT '1=Active, 0=Deactive',
   `created_by` VARCHAR(120) NOT NULL DEFAULT 'Sneha Patil',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -379,7 +398,35 @@ CREATE TABLE `monthly_reassessment_reviews` (
 ) ENGINE=InnoDB;
 
 -- ----------------------------------------------------------------------------
--- 11. Email Notification Logs
+-- 11. Dialysis Bills & Invoices
+-- ----------------------------------------------------------------------------
+CREATE TABLE `dialysis_bills` (
+  `id` VARCHAR(30) NOT NULL PRIMARY KEY,
+  `bill_number` VARCHAR(40) NOT NULL,
+  `uhid` VARCHAR(40) NOT NULL,
+  `patient_name` VARCHAR(150) NOT NULL,
+  `appointment_id` VARCHAR(30) DEFAULT NULL,
+  `payer_category` VARCHAR(50) DEFAULT 'Self-pay',
+  `rate_type` ENUM('Scheme', 'Without Scheme') NOT NULL DEFAULT 'Without Scheme',
+  `items_json` JSON DEFAULT NULL,
+  `subtotal` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `discount_percent` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  `discount_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `gst_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `net_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `paid_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `payment_mode` VARCHAR(50) DEFAULT 'Cash',
+  `bill_date` DATE DEFAULT NULL,
+  `notes` TEXT DEFAULT NULL,
+  `status` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_by` VARCHAR(120) DEFAULT NULL,
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_by` VARCHAR(120) DEFAULT NULL,
+  `mts_updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- ----------------------------------------------------------------------------
+-- 12. Email Notification Logs
 -- ----------------------------------------------------------------------------
 CREATE TABLE `email_notification_logs` (
   `id` VARCHAR(30) NOT NULL PRIMARY KEY,
@@ -433,6 +480,16 @@ INSERT INTO `appointment_source_master` (`id`, `label`, `value`, `description`, 
 ('SRC-004', 'Doctor Referral', 'Doctor Referral', 'Referred by external physician', 1, 'Rajesh Kulkarni'),
 ('SRC-005', 'Website', 'Website', 'Online booking inquiry', 1, 'Rajesh Kulkarni'),
 ('SRC-006', 'Health Camp', 'Health Camp', 'Dialysis awareness camp lead', 1, 'Rajesh Kulkarni');
+
+INSERT INTO `service_master` (`id`, `label`, `value`, `scheme_charge`, `without_scheme_charge`, `gst_percent`, `description`, `status`, `created_by`) VALUES
+('SRV-001', 'Hemodialysis Session (4 hrs)', 'Hemodialysis Session (4 hrs)', 1500.00, 2500.00, 0.00, 'Standard 4-hour dialysis session', 1, 'Rajesh Kulkarni'),
+('SRV-002', 'Dialyzer & Tubing Kit (FX60)', 'Dialyzer & Tubing Kit (FX60)', 800.00, 1200.00, 5.00, 'Single-use dialyzer & bloodline consumables', 1, 'Rajesh Kulkarni'),
+('SRV-003', 'Initial Nephrology Consultation', 'Initial Nephrology Consultation', 300.00, 600.00, 0.00, 'Specialist doctor consultation', 1, 'Rajesh Kulkarni'),
+('SRV-004', 'AVF Cannulation & Dressing', 'AVF Cannulation & Dressing', 200.00, 350.00, 5.00, 'Vascular access dressing & care', 1, 'Rajesh Kulkarni'),
+('SRV-005', 'Monthly Dialysis Lab Package', 'Monthly Dialysis Lab Package', 900.00, 1400.00, 5.00, 'Hb, Creatinine, Electrolytes panel', 1, 'Rajesh Kulkarni');
+
+INSERT INTO `dialysis_bills` (`id`, `bill_number`, `uhid`, `patient_name`, `appointment_id`, `payer_category`, `rate_type`, `items_json`, `subtotal`, `discount_percent`, `discount_amount`, `gst_amount`, `net_amount`, `paid_amount`, `payment_mode`, `bill_date`, `notes`, `status`, `created_by`) VALUES
+('BIL-001', 'MGDC-BILL-001', 'MGDC-2026-001', 'Ramesh Shankar Joshi', 'APT-001', 'PMJAY', 'Scheme', '[{"serviceName":"Hemodialysis Session (4 hrs)","qty":1,"rate":1500,"gstPercent":0,"gstAmount":0,"total":1500},{"serviceName":"Dialyzer & Tubing Kit (FX60)","qty":1,"rate":800,"gstPercent":5,"gstAmount":40,"total":840}]', 2300.00, 0.00, 0.00, 40.00, 2340.00, 2340.00, 'PMJAY / Scheme', '2026-12-08', 'Settled under PMJAY scheme', 1, 'Sneha Patil');
 
 INSERT INTO `patients` (`uhid`, `full_name`, `age_dob`, `gender`, `address`, `mobile_number`, `emergency_contact_name_relation`, `emergency_contact_number`, `id_type_number`, `payer_category`, `referring_physician`, `date_of_registration`, `vascular_access_type`, `access_site`, `status`, `created_by`) VALUES
 ('MGDC-2026-001', 'Ramesh Shankar Joshi', '58 / 1968-04-12', 'Male', 'Karla Phata, Tal. Maval, Pune, Maharashtra', '9823112233', 'Sunita Joshi (Wife)', '9823112234', 'Aadhaar - XXXX-XXXX-4512', 'PMJAY', 'Dr. S. V. Kulkarni', '2026-12-01', 'AVF', 'Left Radiocephalic', 1, 'Sneha Patil'),

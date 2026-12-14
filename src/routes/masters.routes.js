@@ -11,7 +11,8 @@ const TABLE_MAP = {
   dialyzer_type: 'dialyzer_type_master',
   machine_id: 'dialysis_machine_master',
   investigation_param: 'investigation_parameter_master',
-  appointment_source: 'appointment_source_master'
+  appointment_source: 'appointment_source_master',
+  service: 'service_master'
 };
 
 const SEED_MASTERS = {
@@ -47,12 +48,22 @@ const SEED_MASTERS = {
     { id: 'SRC-004', category: 'appointment_source', label: 'Doctor Referral', value: 'Doctor Referral', description: 'Referred by external physician', status: 1, createdBy: 'Rajesh Kulkarni', createdAt: '2026-12-01T09:00:00.000Z', mtsUpdatedAt: '2026-12-01T09:00:00.000Z' },
     { id: 'SRC-005', category: 'appointment_source', label: 'Website', value: 'Website', description: 'Online booking inquiry', status: 1, createdBy: 'Rajesh Kulkarni', createdAt: '2026-12-01T09:00:00.000Z', mtsUpdatedAt: '2026-12-01T09:00:00.000Z' },
     { id: 'SRC-006', category: 'appointment_source', label: 'Health Camp', value: 'Health Camp', description: 'Dialysis awareness camp lead', status: 1, createdBy: 'Rajesh Kulkarni', createdAt: '2026-12-01T09:00:00.000Z', mtsUpdatedAt: '2026-12-01T09:00:00.000Z' }
+  ],
+  service_master: [
+    { id: 'SRV-001', category: 'service', label: 'Hemodialysis Session (4 hrs)', value: 'Hemodialysis Session (4 hrs)', schemeCharge: 1500, withoutSchemeCharge: 2500, gstPercent: 0, description: 'Standard 4-hour dialysis session', status: 1, createdBy: 'Rajesh Kulkarni', createdAt: '2026-12-01T09:00:00.000Z', mtsUpdatedAt: '2026-12-01T09:00:00.000Z' },
+    { id: 'SRV-002', category: 'service', label: 'Dialyzer & Tubing Kit (FX60)', value: 'Dialyzer & Tubing Kit (FX60)', schemeCharge: 800, withoutSchemeCharge: 1200, gstPercent: 5, description: 'Single-use dialyzer & bloodline consumables', status: 1, createdBy: 'Rajesh Kulkarni', createdAt: '2026-12-01T09:00:00.000Z', mtsUpdatedAt: '2026-12-01T09:00:00.000Z' },
+    { id: 'SRV-003', category: 'service', label: 'Initial Nephrology Consultation', value: 'Initial Nephrology Consultation', schemeCharge: 300, withoutSchemeCharge: 600, gstPercent: 0, description: 'Specialist doctor consultation', status: 1, createdBy: 'Rajesh Kulkarni', createdAt: '2026-12-01T09:00:00.000Z', mtsUpdatedAt: '2026-12-01T09:00:00.000Z' },
+    { id: 'SRV-004', category: 'service', label: 'AVF Cannulation & Dressing', value: 'AVF Cannulation & Dressing', schemeCharge: 200, withoutSchemeCharge: 350, gstPercent: 5, description: 'Vascular access dressing & care', status: 1, createdBy: 'Rajesh Kulkarni', createdAt: '2026-12-01T09:00:00.000Z', mtsUpdatedAt: '2026-12-01T09:00:00.000Z' },
+    { id: 'SRV-005', category: 'service', label: 'Monthly Dialysis Lab Package', value: 'Monthly Dialysis Lab Package', schemeCharge: 900, withoutSchemeCharge: 1400, gstPercent: 5, description: 'Hb, Creatinine, Electrolytes panel', status: 1, createdBy: 'Rajesh Kulkarni', createdAt: '2026-12-01T09:00:00.000Z', mtsUpdatedAt: '2026-12-01T09:00:00.000Z' }
   ]
 };
 
 function ensureMasterTables(db) {
   if (!db.masterTables || typeof db.masterTables !== 'object') {
     db.masterTables = JSON.parse(JSON.stringify(SEED_MASTERS));
+    writeDb(db);
+  } else if (!Array.isArray(db.masterTables.service_master)) {
+    db.masterTables.service_master = JSON.parse(JSON.stringify(SEED_MASTERS.service_master));
     writeDb(db);
   }
   return db.masterTables;
@@ -99,6 +110,9 @@ router.post('/', authorizeRoles('admin'), (req, res) => {
     tableName,
     label: label.trim(),
     value: (value || label).trim(),
+    schemeCharge: Number(req.body.schemeCharge || 0),
+    withoutSchemeCharge: Number(req.body.withoutSchemeCharge || 0),
+    gstPercent: Number(req.body.gstPercent || 0),
     description: description || '',
     status: status === 0 || status === '0' || status === false ? 0 : 1,
     createdBy: req.user.name,

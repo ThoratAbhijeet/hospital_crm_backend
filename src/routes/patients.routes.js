@@ -13,7 +13,7 @@ function sortLatestFirst(arr) {
 
 router.get('/dashboard/analytics', (req, res) => {
   const db = readDb();
-  const period = (req.query.period || 'daily').toString().toLowerCase();
+  const period = (req.query.period || 'today').toString().toLowerCase();
   const isDoctor = req.user.role === 'doctor';
   const docName = (req.user.name || '').trim().toLowerCase();
 
@@ -36,50 +36,13 @@ router.get('/dashboard/analytics', (req, res) => {
 
   const sessions = [...(db.forms?.mgdc02 || []), ...(db.forms?.mgdc04 || [])];
   const now = new Date();
+  const todayStr = now.toISOString().slice(0, 10);
   const labels = [];
   const primaryData = [];
   const secondaryData = [];
 
-  if (period === 'weekly') {
-    for (let i = 3; i >= 0; i--) {
-      const end = new Date(now);
-      end.setDate(now.getDate() - i * 7);
-      const start = new Date(end);
-      start.setDate(end.getDate() - 6);
-      const sStr = start.toISOString().slice(0, 10);
-      const eStr = end.toISOString().slice(0, 10);
-      labels.push(`Week ${4 - i} (${sStr.slice(5)})`);
-
-      primaryData.push(
-        appointments.filter((a) => {
-          const d = (a.appointmentDateTime || a.createdAt || '').slice(0, 10);
-          return d >= sStr && d <= eStr;
-        }).length
-      );
-      secondaryData.push(
-        (isDoctor ? sessions : patients).filter((item) => {
-          const d = (item.dateOfRegistration || item.dateOfAssessment || item.date || item.createdAt || '').slice(0, 10);
-          return d >= sStr && d <= eStr;
-        }).length
-      );
-    }
-  } else if (period === 'monthly') {
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const ym = d.toISOString().slice(0, 7);
-      labels.push(d.toLocaleString('en-US', { month: 'short', year: '2-digit' }));
-
-      primaryData.push(
-        appointments.filter((a) => (a.appointmentDateTime || a.createdAt || '').slice(0, 7) === ym).length
-      );
-      secondaryData.push(
-        (isDoctor ? sessions : patients).filter(
-          (item) => (item.dateOfRegistration || item.dateOfAssessment || item.date || item.createdAt || '').slice(0, 7) === ym
-        ).length
-      );
-    }
-  } else {
-    // Daily: last 7 days
+  if (period === 'week') {
+    // This Week: last 7 days
     for (let i = 6; i >= 0; i--) {
       const d = new Date(now);
       d.setDate(now.getDate() - i);
@@ -95,18 +58,75 @@ router.get('/dashboard/analytics', (req, res) => {
         ).length
       );
     }
+  } else if (period === 'month') {
+    // Current Month ONLY: Week 1..Week 5 of current month
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
+
+    for (let startDay = 1, wk = 1; startDay <= daysInMonth; startDay += 7, wk++) {
+      const endDay = Math.min(startDay + 6, daysInMonth);
+      const sStr = `${monthPrefix}-${String(startDay).padStart(2, '0')}`;
+      const eStr = `${monthPrefix}-${String(endDay).padStart(2, '0')}`;
+      labels.push(`Wk ${wk} (${startDay}-${endDay})`);
+
+      primaryData.push(
+        appointments.filter((a) => {
+          const d = (a.appointmentDateTime || a.createdAt || '').slice(0, 10);
+          return d >= sStr && d <= eStr;
+        }).length
+      );
+      secondaryData.push(
+        (isDoctor ? sessions : patients).filter((item) => {
+          const d = (item.dateOfRegistration || item.dateOfAssessment || item.date || item.createdAt || '').slice(0, 10);
+          return d >= sStr && d <= eStr;
+        }).length
+      );
+    }
+  } else {
+    // Today: Morning (06-12), Afternoon (12-17), Evening (17-23)
+    const slots = [
+      { label: 'Morning (06-12)', min: 0, max: 11 },
+      { label: 'Afternoon (12-17)', min: 12, max: 16 },
+      { label: 'Evening (17-23)', min: 17, max: 23 }
+    ];
+    for (const slot of slots) {
+      labels.push(slot.label);
+      primaryData.push(
+        appointments.filter((a) => {
+          const dt = a.appointmentDateTime || a.createdAt || '';
+          if (dt.slice(0, 10) !== todayStr) return false;
+          const hr = Number(dt.slice(11, 13) || 9);
+          return hr >= slot.min && hr <= slot.max;
+        }).length
+      );
+      secondaryData.push(
+        (isDoctor ? sessions : patients).filter((item) => {
+          const dt = item.createdAt || '';
+          if (dt.slice(0, 10) !== todayStr) return false;
+          const hr = Number(dt.slice(11, 13) || 9);
+          return hr >= slot.min && hr <= slot.max;
+        }).length
+      );
+    }
   }
+
+  const todayAppointmentsCount = appointments.filter(
+    (a) => (a.appointmentDateTime || a.createdAt || '').slice(0, 10) === todayStr
+  ).length;
 
   return res.json({
     period,
     labels,
     datasets: {
-      primaryLabel: 'Appointments',
+      primaryLabel: isDoctor ? 'Assigned Appointments' : 'Appointments',
       primaryData,
       secondaryLabel: isDoctor ? 'Assessments & Sessions' : 'Registered Patients',
       secondaryData
     },
     totals: {
+      todayAppointments: todayAppointmentsCount,
       appointments: appointments.length,
       booked: appointments.filter((a) => a.stepStatus === 'Booked').length,
       completed: appointments.filter((a) => a.stepStatus === 'Completed').length,
@@ -117,6 +137,10 @@ router.get('/dashboard/analytics', (req, res) => {
 
 router.get('/dashboard/stats', (req, res) => {
   const db = readDb();
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayAppointments = (db.appointments || []).filter(
+    (a) => (a.appointmentDateTime || a.createdAt || '').slice(0, 10) === todayStr
+  ).length;
   const formCounts = {
     mgdc01: db.forms.mgdc01.length,
     mgdc02: db.forms.mgdc02.length,
@@ -145,6 +169,7 @@ router.get('/dashboard/stats', (req, res) => {
 
   return res.json({
     totalPatients: db.patients.length,
+    todayAppointments,
     totalUsers: db.users.length,
     totalForms,
     sessionsCount: db.forms.mgdc04.length,

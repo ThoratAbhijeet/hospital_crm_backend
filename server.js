@@ -9,6 +9,7 @@ const formsRoutes = require('./src/routes/forms.routes');
 const mastersRoutes = require('./src/routes/masters.routes');
 const mailRoutes = require('./src/routes/mail.routes');
 const appointmentsRoutes = require('./src/routes/appointments.routes');
+const billingRoutes = require('./src/routes/billing.routes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -31,6 +32,7 @@ app.use('/api/forms', formsRoutes);
 app.use('/api/masters', mastersRoutes);
 app.use('/api/mail', mailRoutes);
 app.use('/api/appointments', appointmentsRoutes);
+app.use('/api/billing', billingRoutes);
 
 app.listen(PORT, () => {
   console.log(`MGDC Hospital CRM Backend running on http://localhost:${PORT}`);
